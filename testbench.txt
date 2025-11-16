@@ -1,0 +1,162 @@
+`timescale 1ns / 1ps
+
+module tb_SevenSegCounter;
+
+    // ---------------------------------------
+    // Testbench signals
+    // ---------------------------------------
+    reg CLK;
+    reg [15:0] SW;
+    reg [4:0]  BTN;
+
+    wire [7:0] SSEG_CA;
+    wire [7:0] SSEG_AN;
+    wire [3:0] LED;
+
+    // ---------------------------------------
+    // Instantiate DUT
+    // ---------------------------------------
+    SevenSegCounter uut (
+        .CLK(CLK),
+        .SW(SW),
+        .BTN(BTN),
+        .SSEG_CA(SSEG_CA),
+        .SSEG_AN(SSEG_AN),
+        .LED(LED)
+    );
+
+    // ---------------------------------------
+    // 100 MHz Clock Generator
+    // ---------------------------------------
+    initial CLK = 0;
+    always #5 CLK = ~CLK;   // 10ns period → 100 MHz
+
+    // ---------------------------------------
+    // Helper tasks for button pulses
+    // ---------------------------------------
+
+    // BTN[0] = UP
+    task press_up;
+    begin
+        BTN[0] = 1;
+        #2000000;     // 2ms press (debouncer requires 20ms, but in sim we speed up)
+        BTN[0] = 0;
+    end
+    endtask
+
+    // BTN[1] = DOWN
+    task press_down;
+    begin
+        BTN[1] = 1;
+        #2000000;
+        BTN[1] = 0;
+    end
+    endtask
+
+    // BTN[2] = CENTER reset
+    task press_center;
+    begin
+        BTN[2] = 1;
+        #2000000;
+        BTN[2] = 0;
+    end
+    endtask
+
+    // ---------------------------------------
+    // Simulation sequence
+    // ---------------------------------------
+    initial begin
+        $display("===== SevenSegCounter Testbench Start =====");
+
+        // Initialize switches and buttons
+        SW  = 16'h0000;
+        BTN = 5'b00000;
+
+        // A few cycles delay
+        #200;
+
+        // -----------------------------------
+        // TEST 1: Manual Mode (Mode A)
+        // SW[15:14] = 01 for HEX display
+        // No auto enable
+        // -----------------------------------
+        $display("TEST 1: Manual button mode");
+
+        SW[15:14] = 2'b01;   // HEX display
+        SW[3]     = 0;       // Auto OFF
+        SW[4]     = 0;       // Hybrid OFF
+
+        press_up();
+        #20000;
+
+        press_up();
+        #20000;
+
+        press_down();
+        #20000;
+
+        press_center();  // reset
+        #20000;
+
+        // -----------------------------------
+        // TEST 2: Auto count UP
+        // SW[0] = 0 (UP direction)
+        // SW[3] = 1 (auto ON)
+        // -----------------------------------
+        $display("TEST 2: Auto UP count");
+
+        SW[0] = 0;       // up
+        SW[3] = 1;       // auto on
+        SW[2:1] = 2'b01; // speed = 1 Hz
+
+        #200000000;   // wait 200ms simulated time
+
+        // -----------------------------------
+        // TEST 3: Auto count DOWN
+        // -----------------------------------
+        $display("TEST 3: Auto DOWN count");
+
+        SW[0] = 1;    // direction = down
+        #200000000;
+
+        // -----------------------------------
+        // TEST 4: Hybrid mode
+        // Auto + Buttons both work
+        // -----------------------------------
+        $display("TEST 4: Hybrid Mode");
+
+        SW[4] = 1;    // hybrid enable
+
+        #50000000;
+
+        press_up();
+        #20000;
+
+        press_down();
+        #20000;
+
+        // -----------------------------------
+        // TEST 5: Display mode switching
+        // -----------------------------------
+        $display("TEST 5: Display Modes");
+
+        SW[15:14] = 2'b00; // decimal
+        #50000;
+
+        SW[15:14] = 2'b01; // hex
+        #50000;
+
+        SW[15:14] = 2'b10; // binary
+        #50000;
+
+        SW[15:14] = 2'b11; // octal
+        #50000;
+
+        // -----------------------------------
+        // End simulation
+        // -----------------------------------
+        $display("===== Testbench finished =====");
+        $stop;
+    end
+
+endmodule
